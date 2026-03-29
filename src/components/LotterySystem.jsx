@@ -133,6 +133,114 @@ function LotterySystem() {
     drawLottery()
   }
 
+  // 绘制圆角矩形
+  const drawRoundRect = (ctx, x, y, width, height, radius) => {
+    ctx.beginPath()
+    ctx.moveTo(x + radius, y)
+    ctx.lineTo(x + width - radius, y)
+    ctx.quadraticCurveTo(x + width, y, x + width, y + radius)
+    ctx.lineTo(x + width, y + height - radius)
+    ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height)
+    ctx.lineTo(x + radius, y + height)
+    ctx.quadraticCurveTo(x, y + height, x, y + height - radius)
+    ctx.lineTo(x, y + radius)
+    ctx.quadraticCurveTo(x, y, x + radius, y)
+    ctx.closePath()
+  }
+
+  // 导出结果为图片
+  const exportResults = () => {
+    if (results.length === 0) return
+
+    const canvas = document.createElement('canvas')
+    const ctx = canvas.getContext('2d')
+    
+    const cardWidth = 400
+    const cardHeight = 80
+    const padding = 30
+    const titleHeight = 80
+    const totalHeight = titleHeight + results.length * cardHeight + padding * 2
+    const canvasWidth = cardWidth + padding * 2
+    
+    canvas.width = canvasWidth
+    canvas.height = totalHeight
+
+    const gradient = ctx.createLinearGradient(0, 0, canvasWidth, totalHeight)
+    gradient.addColorStop(0, '#f0f9ff')
+    gradient.addColorStop(1, '#fef3c7')
+    ctx.fillStyle = gradient
+    ctx.fillRect(0, 0, canvasWidth, totalHeight)
+
+    ctx.fillStyle = '#1e3a8a'
+    ctx.font = 'bold 28px system-ui, -apple-system, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('🎉 抽签结果 🎉', canvasWidth / 2, 50)
+
+    const decorations = ['🥇', '🥈', '🥉', '🏅', '🏅', '🏅', '🏅', '🏅', '🏅', '🏅']
+    
+    results.forEach((item, index) => {
+      const y = titleHeight + index * cardHeight
+      
+      const bgGradient = ctx.createLinearGradient(padding, y, canvasWidth - padding, y + cardHeight - 10)
+      bgGradient.addColorStop(0, '#3b82f6')
+      bgGradient.addColorStop(0.5, '#8b5cf6')
+      bgGradient.addColorStop(1, '#f97316')
+      
+      ctx.fillStyle = bgGradient
+      drawRoundRect(ctx, padding, y, canvasWidth - padding * 2, cardHeight - 10, 12)
+      ctx.fill()
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.15)'
+      ctx.beginPath()
+      ctx.moveTo(padding + 12, y)
+      ctx.lineTo(canvasWidth - padding - 12, y)
+      ctx.quadraticCurveTo(canvasWidth - padding, y, canvasWidth - padding, y + 12)
+      ctx.lineTo(canvasWidth - padding, y + (cardHeight - 10) / 2)
+      ctx.lineTo(padding, y + (cardHeight - 10) / 2)
+      ctx.lineTo(padding, y + 12)
+      ctx.quadraticCurveTo(padding, y, padding + 12, y)
+      ctx.closePath()
+      ctx.fill()
+
+      ctx.fillStyle = '#ffffff'
+      ctx.font = 'bold 24px system-ui, -apple-system, sans-serif'
+      ctx.textAlign = 'left'
+      ctx.fillText(item.number, padding + 20, y + 40)
+
+      ctx.font = '18px system-ui, -apple-system, sans-serif'
+      ctx.fillText(item.name, padding + 20, y + 65)
+
+      ctx.font = 'bold 18px system-ui, -apple-system, sans-serif'
+      ctx.textAlign = 'center'
+      ctx.fillText(`第 ${index + 1} 名`, canvasWidth / 2, y + 50)
+
+      ctx.font = '32px system-ui, -apple-system, sans-serif'
+      ctx.textAlign = 'right'
+      ctx.fillText(decorations[index] || '🏅', canvasWidth - padding - 20, y + 52)
+    }
+
+    const now = new Date()
+    const year = now.getFullYear()
+    const month = String(now.getMonth() + 1).padStart(2, '0')
+    const day = String(now.getDate()).padStart(2, '0')
+    const hour = String(now.getHours()).padStart(2, '0')
+    const minute = String(now.getMinutes()).padStart(2, '0')
+    const second = String(now.getSeconds()).padStart(2, '0')
+    const timestamp = `${year}${month}${day}_${hour}${minute}${second}`
+    const filename = `抽签结果_${timestamp}.png`
+
+    canvas.toBlob((blob) => {
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = filename
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      URL.revokeObjectURL(url)
+    }, 'image/png')
+  }
+
   return (
     <div className="h-screen overflow-hidden flex flex-col relative">
       {/* 背景装饰 */}
@@ -315,6 +423,19 @@ function LotterySystem() {
                     >
                       🔁 重置
                     </button>
+                    {results.length > 0 && (
+                      <button
+                        onClick={exportResults}
+                        disabled={isDrawing}
+                        className={`px-6 py-3 rounded-xl font-bold text-sm transition-all duration-300 button-active ${
+                          isDrawing
+                            ? 'bg-gray-300 text-gray-500 cursor-not-allowed shadow-none'
+                            : 'bg-white text-gray-700 shadow-lg border-2 border-gray-200 hover:bg-gray-50 hover:shadow-xl hover:scale-105'
+                        }`}
+                      >
+                        📥 导出结果
+                      </button>
+                    )}
                   </div>
                 </section>
               </div>
