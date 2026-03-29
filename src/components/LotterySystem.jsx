@@ -133,6 +133,122 @@ function LotterySystem() {
     drawLottery()
   }
 
+  // 导出结果为图片
+  const exportResultsToImage = () => {
+    if (results.length === 0) return
+
+    // 创建Canvas元素
+    const canvas = document.createElement('canvas')
+    const ctx = canvas.getContext('2d')
+
+    // 设置Canvas尺寸
+    const itemHeight = 80
+    const padding = 40
+    const headerHeight = 120
+    const contentHeight = results.length * itemHeight
+    const totalHeight = headerHeight + contentHeight + padding * 2
+    const canvasWidth = 600
+
+    canvas.width = canvasWidth
+    canvas.height = totalHeight
+
+    // 绘制背景
+    const gradient = ctx.createLinearGradient(0, 0, canvasWidth, totalHeight)
+    gradient.addColorStop(0, '#f0f4f8')
+    gradient.addColorStop(1, '#e2e8f0')
+    ctx.fillStyle = gradient
+    ctx.fillRect(0, 0, canvasWidth, totalHeight)
+
+    // 绘制装饰背景
+    ctx.globalAlpha = 0.1
+    ctx.fillStyle = '#3b82f6'
+    ctx.beginPath()
+    ctx.arc(100, 100, 80, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#f97316'
+    ctx.beginPath()
+    ctx.arc(canvasWidth - 100, totalHeight - 100, 80, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.globalAlpha = 1
+
+    // 绘制标题
+    ctx.fillStyle = '#1e293b'
+    ctx.font = 'bold 32px system-ui, -apple-system, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('🎉 抽签结果', canvasWidth / 2, 70)
+
+    // 绘制分隔线
+    ctx.strokeStyle = '#3b82f6'
+    ctx.lineWidth = 3
+    ctx.beginPath()
+    ctx.moveTo(canvasWidth / 2 - 60, 90)
+    ctx.lineTo(canvasWidth / 2 + 60, 90)
+    ctx.stroke()
+
+    // 绘制抽签结果列表
+    let y = headerHeight + padding / 2
+    results.forEach((item, index) => {
+      // 绘制卡片背景
+      const cardGradient = ctx.createLinearGradient(0, y, 0, y + itemHeight - 10)
+      cardGradient.addColorStop(0, '#3b82f6')
+      cardGradient.addColorStop(0.5, '#8b5cf6')
+      cardGradient.addColorStop(1, '#f97316')
+      ctx.fillStyle = cardGradient
+      ctx.globalAlpha = 0.9
+      ctx.beginPath()
+      ctx.roundRect(padding, y, canvasWidth - padding * 2, itemHeight - 10, 12)
+      ctx.fill()
+      ctx.globalAlpha = 1
+
+      // 绘制排名
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.8)'
+      ctx.font = 'bold 14px system-ui, -apple-system, sans-serif'
+      ctx.textAlign = 'left'
+      ctx.fillText(`第 ${index + 1} 名`, padding + 20, y + 30)
+
+      // 绘制编号
+      ctx.fillStyle = '#ffffff'
+      ctx.font = 'bold 28px system-ui, -apple-system, sans-serif'
+      ctx.fillText(item.number, padding + 20, y + 60)
+
+      // 绘制姓名
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)'
+      ctx.font = 'bold 20px system-ui, -apple-system, sans-serif'
+      ctx.fillText(item.name, padding + 120, y + 55)
+
+      // 绘制奖牌图标
+      const medalEmoji = index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : '🏅'
+      ctx.font = '32px sans-serif'
+      ctx.textAlign = 'right'
+      ctx.fillText(medalEmoji, canvasWidth - padding - 20, y + 55)
+
+      y += itemHeight
+    })
+
+    // 转换为图片并下载
+    canvas.toBlob((blob) => {
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      
+      // 生成文件名：抽签结果_YYYYMMDD_HHMMSS.png
+      const now = new Date()
+      const year = now.getFullYear()
+      const month = String(now.getMonth() + 1).padStart(2, '0')
+      const day = String(now.getDate()).padStart(2, '0')
+      const hours = String(now.getHours()).padStart(2, '0')
+      const minutes = String(now.getMinutes()).padStart(2, '0')
+      const seconds = String(now.getSeconds()).padStart(2, '0')
+      const filename = `抽签结果_${year}${month}${day}_${hours}${minutes}${seconds}.png`
+      
+      link.download = filename
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      URL.revokeObjectURL(url)
+    }, 'image/png')
+  }
+
   return (
     <div className="h-screen overflow-hidden flex flex-col relative">
       {/* 背景装饰 */}
@@ -315,6 +431,19 @@ function LotterySystem() {
                     >
                       🔁 重置
                     </button>
+                    {results.length > 0 && (
+                      <button
+                        onClick={exportResultsToImage}
+                        disabled={isDrawing}
+                        className={`px-6 py-3 rounded-xl font-bold text-sm transition-all duration-300 button-active ${
+                          isDrawing
+                            ? 'bg-gray-300 text-gray-500 cursor-not-allowed shadow-none'
+                            : 'bg-white text-gray-700 shadow-lg border-2 border-gray-200 hover:bg-gray-50 hover:shadow-xl hover:scale-105'
+                        }`}
+                      >
+                        📥 导出结果
+                      </button>
+                    )}
                   </div>
                 </section>
               </div>
