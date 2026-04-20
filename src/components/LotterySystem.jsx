@@ -8,6 +8,9 @@ const SPEED_OPTIONS = [
 
 const QUANTITY_OPTIONS = [1, 2, 3, 5, 10]
 
+const HISTORY_STORAGE_KEY = 'lottery_history'
+const MAX_HISTORY_COUNT = 20
+
 function LotterySystem() {
   const [data, setData] = useState([])
   const [loading, setLoading] = useState(true)
@@ -19,14 +22,99 @@ function LotterySystem() {
   const [customSpeed, setCustomSpeed] = useState(150)
   const [useCustomSpeed, setUseCustomSpeed] = useState(false)
   const [availableCount, setAvailableCount] = useState(0)
+  const [history, setHistory] = useState([])
+  const [showHistoryPanel, setShowHistoryPanel] = useState(false)
   
   const animationRef = useRef(null)
   const availableItemsRef = useRef([])
+  const allResultsRef = useRef([])
 
-  // 加载数据
+  // 加载数据和历史记录
   useEffect(() => {
     loadData()
+    loadHistory()
   }, [])
+
+  // 加载历史记录
+  const loadHistory = () => {
+    try {
+      const saved = localStorage.getItem(HISTORY_STORAGE_KEY)
+      if (saved) {
+        setHistory(JSON.parse(saved))
+      }
+    } catch (error) {
+      console.error('Failed to load history:', error)
+    }
+  }
+
+  // 保存历史记录
+  const saveHistory = () => {
+    const newRecord = {
+      id: Date.now(),
+      timestamp: new Date().toISOString(),
+      results: [...allResultsRef.current],
+      availableItems: [...availableItemsRef.current],
+      availableCount: availableItemsRef.current.length,
+      totalCount: data.length
+    }
+
+    let updatedHistory = [newRecord, ...history]
+    
+    if (updatedHistory.length > MAX_HISTORY_COUNT) {
+      updatedHistory = updatedHistory.slice(0, MAX_HISTORY_COUNT)
+    }
+
+    setHistory(updatedHistory)
+    try {
+      localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(updatedHistory))
+    } catch (error) {
+      console.error('Failed to save history:', error)
+    }
+  }
+
+  // 恢复到历史记录
+  const restoreFromHistory = (record) => {
+    if (isDrawing) return
+
+    const confirmRestore = window.confirm(
+      `确定要恢复到此历史记录吗？\n\n时间：${new Date(record.timestamp).toLocaleString()}\n已抽取：${record.results.length} 人\n剩余：${record.availableCount} 人\n\n当前状态将被覆盖。`
+    )
+
+    if (!confirmRestore) return
+
+    allResultsRef.current = [...record.results]
+    availableItemsRef.current = [...record.availableItems]
+    
+    setResults([...record.results])
+    setAvailableCount(record.availableCount)
+    setCurrentDisplay(null)
+    setIsDrawing(false)
+
+    setShowHistoryPanel(false)
+  }
+
+  // 删除单条历史记录
+  const deleteHistoryRecord = (id) => {
+    const updatedHistory = history.filter(item => item.id !== id)
+    setHistory(updatedHistory)
+    try {
+      localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(updatedHistory))
+    } catch (error) {
+      console.error('Failed to delete history:', error)
+    }
+  }
+
+  // 清空所有历史记录
+  const clearAllHistory = () => {
+    if (window.confirm('确定要清空所有历史记录吗？此操作不可撤销。')) {
+      setHistory([])
+      try {
+        localStorage.removeItem(HISTORY_STORAGE_KEY)
+      } catch (error) {
+        console.error('Failed to clear history:', error)
+      }
+    }
+  }
 
   const loadData = async () => {
     try {
@@ -65,7 +153,6 @@ function LotterySystem() {
     if (isDrawing || availableCount === 0) return
 
     setIsDrawing(true)
-    setResults([])
     setCurrentDisplay(null)
 
     const available = [...availableItemsRef.current]
@@ -102,7 +189,10 @@ function LotterySystem() {
           }
         })
 
-        setResults(finalResults)
+        // 累积所有结果
+        allResultsRef.current = [...allResultsRef.current, ...finalResults]
+        
+        setResults([...allResultsRef.current])
         setAvailableCount(availableItemsRef.current.length)
         setCurrentDisplay(null)
         setIsDrawing(false)
@@ -121,6 +211,7 @@ function LotterySystem() {
     setResults([])
     setCurrentDisplay(null)
     availableItemsRef.current = [...data]
+    allResultsRef.current = []
     setAvailableCount(data.length)
   }
 
@@ -131,6 +222,16 @@ function LotterySystem() {
       return
     }
     drawLottery()
+  }
+
+  // 手动保存当前状态到历史记录
+  const saveCurrentToHistory = () => {
+    if (allResultsRef.current.length === 0) {
+      alert('当前没有抽签结果可保存！')
+      return
+    }
+    saveHistory()
+    alert('已保存到历史记录！')
   }
 
   return (
@@ -144,7 +245,21 @@ function LotterySystem() {
       <div className="flex-1 overflow-hidden px-4 sm:px-6 py-4 relative z-10">
         <div className="h-full flex flex-col max-w-7xl mx-auto">
           {/* 标题区域 - 美化版 */}
-          <header className="text-center mb-4 flex-shrink-0">
+          <header className="text-center mb-4 flex-shrink-0 relative">
+            <div className="absolute right-0 top-0">
+              <button
+                onClick={() => setShowHistoryPanel(!showHistoryPanel)}
+                className="flex items-center gap-2 px-4 py-2 rounded-lg bg-white/80 backdrop-blur-sm shadow-lg border border-gray-200 hover:bg-white hover:shadow-xl transition-all duration-300"
+              >
+                <span className="text-lg">📜</span>
+                <span className="text-xs font-bold text-gray-700">历史记录</span>
+                {history.length > 0 && (
+                  <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-gradient-to-r from-blue-500 to-purple-500 text-white text-xs font-bold">
+                    {history.length}
+                  </span>
+                )}
+              </button>
+            </div>
             <div className="inline-block mb-2">
               <h1 className="text-3xl sm:text-4xl font-extrabold bg-gradient-to-r from-blue-600 via-purple-600 to-orange-600 bg-clip-text text-transparent text-shadow-lg mb-2">
                 随机抽签系统
@@ -315,6 +430,17 @@ function LotterySystem() {
                     >
                       🔁 重置
                     </button>
+                    <button
+                      onClick={saveCurrentToHistory}
+                      disabled={isDrawing || results.length === 0}
+                      className={`px-6 py-3 rounded-xl font-bold text-sm transition-all duration-300 button-active ${
+                        isDrawing || results.length === 0
+                          ? 'bg-gray-300 text-gray-500 cursor-not-allowed shadow-none'
+                          : 'bg-gradient-to-r from-green-500 to-teal-500 text-white shadow-xl shadow-green-500/50 hover:shadow-2xl hover:shadow-green-500/60 hover:scale-105'
+                      }`}
+                    >
+                      💾 保存记录
+                    </button>
                   </div>
                 </section>
               </div>
@@ -408,6 +534,152 @@ function LotterySystem() {
           )}
         </div>
       </div>
+
+      {/* 历史记录面板 */}
+      {showHistoryPanel && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          {/* 遮罩层 */}
+          <div 
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => setShowHistoryPanel(false)}
+          ></div>
+          
+          {/* 历史记录面板 */}
+          <div className="relative w-full max-w-md h-full bg-white shadow-2xl transform transition-transform duration-300 ease-in-out">
+            {/* 面板头部 */}
+            <div className="flex items-center justify-between p-4 border-b border-gray-200 bg-gradient-to-r from-blue-50 to-purple-50">
+              <div className="flex items-center gap-2">
+                <span className="text-2xl">📜</span>
+                <h3 className="text-lg font-bold text-gray-800">历史记录</h3>
+                {history.length > 0 && (
+                  <span className="inline-flex items-center justify-center px-2 py-1 rounded-full bg-gradient-to-r from-blue-500 to-purple-500 text-white text-xs font-bold">
+                    {history.length}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                {history.length > 0 && (
+                  <button
+                    onClick={clearAllHistory}
+                    className="px-3 py-1.5 text-xs font-semibold text-red-600 bg-red-50 rounded-lg hover:bg-red-100 transition-colors"
+                  >
+                    清空全部
+                  </button>
+                )}
+                <button
+                  onClick={() => setShowHistoryPanel(false)}
+                  className="p-2 rounded-lg hover:bg-gray-200 transition-colors"
+                >
+                  <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            {/* 历史记录列表 */}
+            <div className="h-[calc(100%-64px)] overflow-y-auto">
+              {history.length === 0 ? (
+                <div className="flex flex-col items-center justify-center h-full text-center p-8">
+                  <div className="text-6xl mb-4 opacity-50">📭</div>
+                  <h4 className="text-lg font-bold text-gray-600 mb-2">暂无历史记录</h4>
+                  <p className="text-sm text-gray-500">
+                    完成抽签后，点击"保存记录"按钮保存当前状态到历史记录。
+                  </p>
+                </div>
+              ) : (
+                <div className="divide-y divide-gray-100">
+                  {history.map((record, index) => {
+                    const date = new Date(record.timestamp)
+                    const dateStr = date.toLocaleDateString('zh-CN')
+                    const timeStr = date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+                    
+                    return (
+                      <div 
+                        key={record.id}
+                        className="p-4 hover:bg-gray-50 transition-colors group"
+                      >
+                        {/* 记录头部 */}
+                        <div className="flex items-center justify-between mb-3">
+                          <div className="flex items-center gap-2">
+                            <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-gradient-to-r from-blue-500 to-purple-500 text-white text-xs font-bold">
+                              #{history.length - index}
+                            </span>
+                            <span className="text-xs font-medium text-gray-500">
+                              {dateStr} {timeStr}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <button
+                              onClick={() => restoreFromHistory(record)}
+                              disabled={isDrawing}
+                              className="flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-blue-600 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                              </svg>
+                              恢复
+                            </button>
+                            <button
+                              onClick={() => deleteHistoryRecord(record.id)}
+                              className="flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-red-600 bg-red-50 rounded-lg hover:bg-red-100 transition-colors"
+                            >
+                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                              </svg>
+                              删除
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* 统计信息 */}
+                        <div className="flex items-center gap-4 mb-3 text-xs">
+                          <div className="flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-full bg-blue-500"></span>
+                            <span className="text-gray-600">总计：<strong className="text-gray-800">{record.totalCount}</strong> 人</span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-full bg-orange-500"></span>
+                            <span className="text-gray-600">已抽：<strong className="text-orange-600">{record.results.length}</strong> 人</span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-full bg-green-500"></span>
+                            <span className="text-gray-600">剩余：<strong className="text-green-600">{record.availableCount}</strong> 人</span>
+                          </div>
+                        </div>
+
+                        {/* 已抽取人员列表 */}
+                        {record.results.length > 0 && (
+                          <div className="bg-gray-50 rounded-lg p-3">
+                            <div className="text-xs font-semibold text-gray-600 mb-2">已抽取人员：</div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {record.results.slice(0, 10).map((item, idx) => (
+                                <span 
+                                  key={item.id}
+                                  className="inline-flex items-center gap-1 px-2 py-1 bg-white rounded-md border border-gray-200 text-xs text-gray-700 shadow-sm"
+                                >
+                                  <span className="font-bold text-blue-600">{item.number}</span>
+                                  <span className="text-gray-500">|</span>
+                                  <span>{item.name}</span>
+                                </span>
+                              ))}
+                              {record.results.length > 10 && (
+                                <span className="inline-flex items-center px-2 py-1 bg-gray-100 rounded-md text-xs text-gray-500">
+                                  +{record.results.length - 10} 人
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
